@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Pinch-to-Push Locomotion</title>
+    <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+    <script src="https://unpkg.com/aframe-environment-component@1.3.3/dist/aframe-environment-component.min.js"></script>
+
+    <script>
+        AFRAME.registerComponent('pinch-push-locomotion', {
+            schema: {
+                speed: {type: 'number', default: 2.5} // Multiplier so you don't exhaust your arm
+            },
+
+            init: function () {
+                this.isPinched = false;
+                this.lastZ = 0;
+                this.rig = document.querySelector('#rig');
+                this.camera = document.querySelector('#camera');
+
+                // Bind to standard WebXR hand-tracking pinch events
+                this.el.addEventListener('pinchstarted', () => {
+                    this.isPinched = true;
+                    // Store the starting local Z position of the hand relative to the rig
+                    this.lastZ = this.el.object3D.position.z;
+                });
+
+                this.el.addEventListener('pinchended', () => {
+                    this.isPinched = false;
+                });
+            },
+
+            tick: function () {
+                if (!this.isPinched) return;
+
+                // Get current local Z position of the hand
+                let currentZ = this.el.object3D.position.z;
+                let deltaZ = currentZ - this.lastZ;
+
+                // If deltaZ is negative, the hand is moving away from the body (forward)
+                if (deltaZ < 0) {
+                    let rig3D = this.rig.object3D;
+                    let camera3D = this.camera.object3D;
+
+                    // Get the direction the camera is looking
+                    let direction = new THREE.Vector3();
+                    camera3D.getWorldDirection(direction);
+                    
+                    // Flatten the Y axis so we don't fly into the sky or dig into the ground
+                    direction.y = 0; 
+                    direction.normalize();
+
+                    // Calculate distance to move based on hand delta and speed multiplier
+                    let distanceToMove = Math.abs(deltaZ) * this.data.speed;
+
+                    // Apply the movement to the rig along the forward vector
+                    rig3D.position.addScaledVector(direction, distanceToMove);
+                }
+
+                // Update lastZ for the next frame's calculation
+                this.lastZ = currentZ;
+            }
+        });
+    </script>
+</head>
+<body>
+    <a-scene webxr="optionalFeatures: hand-tracking">
+        
+        <a-entity environment="preset: tron; skyType: atmosphere; grid: 1x1"></a-entity>
+
+        <a-entity id="rig" position="0 0 0">
+            <a-camera id="camera" position="0 1.6 0"></a-camera>
+            
+            <a-entity id="right-hand" 
+                      hand-tracking-controls="hand: right" 
+                      pinch-push-locomotion="speed: 3.0">
+            </a-entity>
+        </a-entity>
+
+    </a-scene>
+</body>
+</html>
